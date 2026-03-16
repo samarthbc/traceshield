@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TraceShield – Site Detail</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+
+    <!-- ── Header ── -->
+    <header class="header">
+      <button id="backBtn" class="btn-back" title="Back to dashboard">&#8592; Back</button>
+      <span id="detailDomain" class="detail-domain-name">–</span>
+      <span id="detailScore" class="score-badge">–</span>
+    </header>
+
+    <!-- ── Visit Summary ── -->
+    <section class="section" id="visitSummarySection">
+      <h2 class="section-title">Visit Summary</h2>
+      <div class="detail-meta-grid" id="visitMeta"></div>
+    </section>
+
+    <!-- ── Privacy Score Breakdown ── -->
+    <section class="section" id="scoreSection">
+      <h2 class="section-title">Privacy Score Breakdown</h2>
+      <div id="scoreBreakdown"></div>
+    </section>
+
+    <!-- ── Shared Data Types ── -->
+    <section class="section" id="sharedDataSection">
+      <h2 class="section-title">Shared Data</h2>
+      <div id="sharedDataList"></div>
+    </section>
+
+    <!-- ── Trackers ── -->
+    <section class="section" id="trackersSection">
+      <h2 class="section-title">Trackers Detected</h2>
+      <div id="trackerList"></div>
+    </section>
+
+    <!-- ── Third-Party Requests ── -->
+    <section class="section" id="thirdPartySection">
+      <h2 class="section-title">Third-Party Requests</h2>
+      <div id="thirdPartyList"></div>
+    </section>
+
+    <!-- ── Permissions ── -->
+    <section class="section" id="permissionsSection">
+      <h2 class="section-title">Permissions Requested</h2>
+      <div id="permissionList"></div>
+    </section>
+
+    <!-- ── Cookies ── -->
+    <section class="section" id="cookiesSection">
+      <h2 class="section-title">Cookies</h2>
+      <div id="cookieList"></div>
+    </section>
+
+  </div><!-- /container -->
+  <script src="details.js"></script>
+</body>
+</html>

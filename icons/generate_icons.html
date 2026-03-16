@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+  TraceShield Icon Generator
+  Open this file in your browser ONCE to download the three PNG icon files.
+  Save each downloaded file into the TraceShield/icons/ folder.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TraceShield – Generate Icons</title>
+  <style>
+    body { font-family: sans-serif; background: #0d1117; color: #c9d1d9; padding: 30px; }
+    h2   { color: #58a6ff; margin-bottom: 16px; }
+    .row { display: flex; gap: 24px; align-items: flex-end; margin-bottom: 24px; flex-wrap: wrap; }
+    .item { text-align: center; }
+    canvas { display: block; margin: 0 auto 6px; border: 1px solid #30363d; border-radius: 6px; }
+    a.dl  { display: inline-block; background: #1f6feb; color: #fff; padding: 6px 14px;
+            border-radius: 6px; text-decoration: none; font-size: 13px; margin-top: 4px; }
+    a.dl:hover { background: #388bfd; }
+    p.note { color: #8b949e; font-size: 12px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h2>TraceShield Icon Generator</h2>
+  <p>Click each download button and save the file into <code>TraceShield/icons/</code>.</p>
+  <div class="row" id="row"></div>
+  <p class="note">You can close this page once all three icons are saved.</p>
+
+  <script>
+    const SIZES = [
+      { size: 16,  filename: 'icon16.png'  },
+      { size: 48,  filename: 'icon48.png'  },
+      { size: 128, filename: 'icon128.png' },
+    ];
+
+    function drawShield(canvas, size) {
+      const ctx = canvas.getContext('2d');
+      const s   = size;
+      ctx.clearRect(0, 0, s, s);
+
+      // Background circle
+      const grad = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+      grad.addColorStop(0, '#1c2c3e');
+      grad.addColorStop(1, '#0d1117');
+      ctx.beginPath();
+      ctx.arc(s/2, s/2, s/2, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Shield body
+      const pad  = s * 0.12;
+      const cx   = s / 2;
+      const sy   = s * 0.1;         // shield top y
+      const sw   = s - 2 * pad;     // shield width
+      const sh   = s * 0.82;        // shield total height
+      const br   = sw * 0.15;       // corner radius
+
+      ctx.beginPath();
+      ctx.moveTo(cx, sy);
+      // Left side
+      ctx.lineTo(pad + br, sy);
+      ctx.quadraticCurveTo(pad, sy, pad, sy + br);
+      ctx.lineTo(pad, sy + sh * 0.55);
+      // Bottom curve
+      ctx.quadraticCurveTo(pad, sy + sh, cx, sy + sh);
+      // Right bottom
+      ctx.quadraticCurveTo(s - pad, sy + sh, s - pad, sy + sh * 0.55);
+      ctx.lineTo(s - pad, sy + br);
+      ctx.quadraticCurveTo(s - pad, sy, s - pad - br, sy);
+      ctx.closePath();
+
+      // Shield gradient fill
+      const shieldGrad = ctx.createLinearGradient(pad, sy, s - pad, sy + sh);
+      shieldGrad.addColorStop(0, '#2b6cb0');
+      shieldGrad.addColorStop(1, '#1a4070');
+      ctx.fillStyle = shieldGrad;
+      ctx.fill();
+
+      // Shield border glow
+      ctx.strokeStyle = '#63b3ed';
+      ctx.lineWidth   = Math.max(1, s * 0.03);
+      ctx.stroke();
+
+      // Checkmark (only draw if size >= 16)
+      if (s >= 16) {
+        ctx.beginPath();
+        const ckX  = cx - sw * 0.2;
+        const ckY  = sy + sh * 0.5;
+        const ckW  = sw * 0.18;
+        const ckH  = sw * 0.14;
+        // Short arm of tick
+        ctx.moveTo(ckX,       ckY + ckH);
+        ctx.lineTo(ckX + ckW, ckY + ckH + ckH);
+        // Long arm of tick
+        ctx.lineTo(ckX + ckW + ckW * 1.6, ckY);
+        ctx.strokeStyle  = '#90cdf4';
+        ctx.lineWidth    = Math.max(1.5, s * 0.07);
+        ctx.lineCap      = 'round';
+        ctx.lineJoin     = 'round';
+        ctx.stroke();
+      }
+    }
+
+    const row = document.getElementById('row');
+
+    SIZES.forEach(({ size, filename }) => {
+      const canvas  = document.createElement('canvas');
+      canvas.width  = size;
+      canvas.height = size;
+      drawShield(canvas, size);
+
+      const item = document.createElement('div');
+      item.className = 'item';
+
+      const label = document.createElement('p');
+      label.textContent = `${size}×${size}`;
+      label.style.fontSize = '11px';
+      label.style.color    = '#8b949e';
+      label.style.marginBottom = '4px';
+
+      const link = document.createElement('a');
+      link.className = 'dl';
+      link.download  = filename;
+      link.textContent = `⬇ ${filename}`;
+      canvas.toBlob((blob) => {
+        link.href = URL.createObjectURL(blob);
+      });
+
+      item.appendChild(label);
+      item.appendChild(canvas);
+      item.appendChild(link);
+      row.appendChild(item);
+    });
+  </script>
+</body>
+</html>

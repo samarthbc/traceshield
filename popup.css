@@ -1,0 +1,431 @@
+/* ── Reset & Base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-size: 13px;
+  background: #0d1117;
+  color: #c9d1d9;
+  width: 380px;
+  min-height: 420px;
+  max-height: 600px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #161b22; }
+::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: #484f58; }
+
+/* ── Container ── */
+.container { padding-bottom: 20px; }
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
+  border-bottom: 1px solid #21262d;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.logo-text {
+  font-size: 15px;
+  font-weight: 700;
+  color: #58a6ff;
+  letter-spacing: 0.3px;
+}
+
+.btn-danger {
+  background: transparent;
+  color: #6e7681;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.btn-danger:hover {
+  background: #da3633;
+  color: #fff;
+  border-color: #da3633;
+}
+
+/* ── Section ── */
+.section {
+  padding: 14px 16px;
+  border-bottom: 1px solid #21262d;
+}
+.section:last-child { border-bottom: none; }
+
+.section-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 10px;
+}
+
+.section-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.section-header-row .section-title { margin-bottom: 0; }
+
+.site-count {
+  font-size: 10px;
+  color: #484f58;
+}
+
+/* ── Stats Grid ── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.stat-card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 10px 4px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #58a6ff;
+  line-height: 1;
+}
+.stat-value.highlight-red    { color: #f85149; }
+.stat-value.highlight-yellow { color: #d29922; }
+.stat-value.highlight-orange { color: #e3b341; }
+
+.stat-label {
+  font-size: 9px;
+  color: #6e7681;
+  text-align: center;
+  line-height: 1.3;
+}
+
+/* ── Tag List (data types) ── */
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.data-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #1c2c3e;
+  color: #79c0ff;
+  border: 1px solid #1f6feb;
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.data-tag-count {
+  background: #1f6feb;
+  color: #fff;
+  border-radius: 10px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ── Website Cards ── */
+.website-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.site-card {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 8px;
+  padding: 10px 12px;
+  transition: border-color 0.15s;
+}
+.site-card:hover { border-color: #30363d; }
+
+.site-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.site-domain {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e6edf3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 230px;
+}
+
+/* Privacy score badge */
+.score-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.score-good   { background: #1b4332; color: #52b788; }
+.score-medium { background: #3d2b00; color: #f6ad55; }
+.score-poor   { background: #4a0f0f; color: #fc8181; }
+
+/* Detail pills */
+.site-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.detail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: #8b949e;
+}
+.detail-pill .pill-icon { font-size: 11px; }
+
+.clean-badge {
+  font-size: 10px;
+  color: #3fb950;
+}
+
+/* Tracker list inside card */
+.tracker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.tracker-chip {
+  background: #1c1c1c;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  color: #8b949e;
+  font-size: 9px;
+  padding: 1px 6px;
+}
+
+/* Timestamp */
+.site-timestamp {
+  font-size: 10px;
+  color: #484f58;
+  margin-top: 4px;
+}
+
+/* ── Empty state ── */
+.empty-state {
+  color: #484f58;
+  font-size: 12px;
+  text-align: center;
+  padding: 6px 0;
+}
+
+/* ── Clickable site cards ── */
+.site-card[data-domain] { cursor: pointer; }
+.site-card[data-domain]:hover { border-color: #388bfd; }
+.site-card[data-domain]:hover .card-arrow { color: #58a6ff; }
+
+.card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-arrow {
+  color: #30363d;
+  font-size: 16px;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+/* ── Detail page – header ── */
+.btn-back {
+  background: transparent;
+  color: #8b949e;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.btn-back:hover { background: #21262d; color: #e6edf3; border-color: #484f58; }
+
+.detail-domain-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e6edf3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-align: center;
+  padding: 0 8px;
+}
+
+/* ── Detail page – visit summary ── */
+.detail-meta-grid { display: flex; flex-direction: column; gap: 6px; }
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.meta-key {
+  font-size: 11px;
+  color: #8b949e;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.meta-val {
+  font-size: 11px;
+  color: #e6edf3;
+  text-align: right;
+}
+
+.meta-url {
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #58a6ff;
+}
+
+/* ── Detail page – score breakdown ── */
+.deduction-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  gap: 8px;
+}
+
+.deduction-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.deduction-label { font-size: 12px; color: #c9d1d9; }
+
+.deduction-note {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+.deduction-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f85149;
+  white-space: nowrap;
+}
+
+.deduction-start .deduction-label { color: #8b949e; }
+.deduction-start-val { color: #52b788 !important; }
+
+.deduction-total { padding-top: 6px; }
+.deduction-total .deduction-label { font-weight: 600; color: #e6edf3; }
+
+.deduction-divider {
+  height: 1px;
+  background: #21262d;
+  margin: 2px 0;
+}
+
+.score-clean { padding: 6px 0; }
+
+/* ── Detail page – shared data / permissions rows ── */
+.detail-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid #21262d;
+}
+.detail-item-row:last-child { border-bottom: none; }
+
+.detail-item-name { font-size: 12px; color: #c9d1d9; }
+
+.risk-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 10px;
+}
+.risk-high { background: #4a0f0f; color: #fc8181; }
+.risk-med  { background: #3d2b00; color: #f6ad55; }
+
+/* ── Detail page – tracker chips ── */
+.detail-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.detail-chip {
+  background: #1c1c1c;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  color: #8b949e;
+  font-size: 10px;
+  padding: 2px 8px;
+}
+
+/* ── Cookie count highlight ── */
+.cookie-count-warn { color: #f85149; font-weight: 600; }
+
+/* ── Third-party request caption ── */
+.third-party-caption {
+  font-size: 11px;
+  color: #8b949e;
+  margin: 0 0 8px 0;
+}
