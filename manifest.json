@@ -1,9 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "TraceShield - Digital Footprint Monitor",
+  "name": "TraceShield",
   "version": "1.0.0",
-  "description": "Monitor and understand your digital footprint. See what data you share and what trackers follow you across the web.",
-
+  "description": "Your Digital Footprint Guardian — monitor trackers, shared data, and privacy risks while you browse.",
   "permissions": [
     "storage",
     "tabs",
@@ -11,15 +10,12 @@
     "cookies",
     "webRequest"
   ],
-
   "host_permissions": [
     "<all_urls>"
   ],
-
   "background": {
     "service_worker": "background.js"
   },
-
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
@@ -27,17 +23,14 @@
       "run_at": "document_idle"
     }
   ],
-
   "action": {
     "default_popup": "popup.html",
-    "default_title": "TraceShield",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
   },
-
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

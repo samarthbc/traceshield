@@ -1,42 +1,37 @@
-// TraceShield – Site Detail Script
-// Renders a full privacy breakdown for a single domain.
-
 'use strict';
 
-// -------------------------------------------------------------------------
-// Constants (mirrored from background.js – update both if rules change)
-// -------------------------------------------------------------------------
+const HIGH_RISK_DATA   = new Set(['password', 'creditCard', 'ssn']);
+const MEDIUM_RISK_DATA = new Set(['email', 'phone', 'address', 'name', 'dateOfBirth']);
 
-const HIGH_RISK_DATA  = new Set(['password', 'creditCard', 'ssn']);
-const MED_RISK_DATA   = new Set(['email', 'phone', 'address', 'name', 'dateOfBirth']);
-const HIGH_RISK_PERMS = new Set(['camera', 'microphone', 'geolocation', 'location']);
-const MED_RISK_PERMS  = new Set(['notifications', 'clipboard-read', 'clipboard-write']);
-
-const DATA_TYPE_LABELS = {
-  email:       'Email',
-  phone:       'Phone',
-  name:        'Full Name',
-  address:     'Address',
+const DATA_LABELS = {
+  email:       'Email Address',
+  phone:       'Phone Number',
   password:    'Password',
   creditCard:  'Credit Card',
+  ssn:         'Social Security Number',
   dateOfBirth: 'Date of Birth',
-  ssn:         'SSN',
+  address:     'Home Address',
+  name:        'Full Name',
 };
 
-// -------------------------------------------------------------------------
-// Helpers
-// -------------------------------------------------------------------------
+const PERM_LABELS = {
+  geolocation:           'Geolocation',
+  camera:                'Camera',
+  microphone:            'Microphone',
+  notifications:         'Notifications',
+  'clipboard-read':      'Clipboard Read',
+  'clipboard-write':     'Clipboard Write',
+  'persistent-storage':  'Persistent Storage',
+};
 
+//more helpers
 function esc(str) {
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function friendlyDataType(type) {
-  return DATA_TYPE_LABELS[type] || type;
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function scoreClass(score) {
@@ -45,276 +40,191 @@ function scoreClass(score) {
   return 'score-poor';
 }
 
-function formatTime(ts) {
-  if (!ts) return '–';
-  const d = new Date(ts);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) +
-    '  ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function formatTime(ms) {
+  if (!ms) return 'Unknown';
+  return new Date(ms).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
 }
 
-// -------------------------------------------------------------------------
-// Score deduction builder
-// -------------------------------------------------------------------------
+function riskLevel(dataType) {
+  if (HIGH_RISK_DATA.has(dataType))   return 'high';
+  if (MEDIUM_RISK_DATA.has(dataType)) return 'medium';
+  return 'low';
+}
+
 
 function buildDeductions(record) {
   const rows = [];
 
-  // Trackers (cap at 30)
-  const trackerCount  = record.trackers?.length || 0;
-  const trackerDeduct = Math.min(trackerCount * 5, 30);
-  if (trackerCount > 0) {
-    rows.push({
-      label: `${trackerCount} tracker${trackerCount !== 1 ? 's' : ''} detected`,
-      note:  trackerCount > 6 ? '(−5 each, capped at −30)' : '(−5 each)',
-      deduction: trackerDeduct,
-    });
-  }
+  const trackerCount = (record.trackers || []).length;
+  const trackerDed   = Math.min(trackerCount * 5, 30);
+  rows.push({
+    label: `Trackers detected (${trackerCount} × 5, max 30)`,
+    value: -trackerDed,
+  });
 
-  // Shared data types
   for (const dt of (record.sharedData || [])) {
     if (HIGH_RISK_DATA.has(dt)) {
-      rows.push({ label: `${friendlyDataType(dt)}`, note: 'high-risk data', deduction: 15 });
-    } else if (MED_RISK_DATA.has(dt)) {
-      rows.push({ label: `${friendlyDataType(dt)}`, note: 'medium-risk data', deduction: 5 });
+      rows.push({ label: `High-risk data: ${DATA_LABELS[dt] || dt}`, value: -15 });
+    } else if (MEDIUM_RISK_DATA.has(dt)) {
+      rows.push({ label: `Medium-risk data: ${DATA_LABELS[dt] || dt}`, value: -5 });
     }
   }
 
-  // Permissions
-  for (const perm of (record.permissions || [])) {
-    if (HIGH_RISK_PERMS.has(perm)) {
-      rows.push({ label: `${perm}`, note: 'high-risk permission', deduction: 10 });
-    } else if (MED_RISK_PERMS.has(perm)) {
-      rows.push({ label: `${perm}`, note: 'medium-risk permission', deduction: 5 });
-    }
-  }
+  const permCount = (record.permissions || []).length;
+  const permDed   = Math.min(permCount * 10, 20);
+  rows.push({
+    label: `Permissions requested (${permCount} × 10, max 20)`,
+    value: -permDed,
+  });
 
-  // Tracking cookies (−3 each, max −15)
-  const cookieTracking = record.cookieData?.tracking || 0;
-  const cookieDeduct   = Math.min(cookieTracking * 3, 15);
-  if (cookieTracking > 0) {
+  if (record.cookieData) {
+    const cookieDed = Math.min(record.cookieData.tracking * 3, 15);
     rows.push({
-      label:     `${cookieTracking} tracking cookie${cookieTracking !== 1 ? 's' : ''}`,
-      note:      cookieTracking > 5 ? '(−3 each, capped at −15)' : '(−3 each)',
-      deduction: cookieDeduct,
+      label: `Tracking cookies (${record.cookieData.tracking} × 3, max 15)`,
+      value: -cookieDed,
     });
   }
 
-  // Third-party XHR/fetch hosts (−1 each, max −10)
-  const thirdPartyCount  = record.thirdPartyHosts?.length || 0;
-  const thirdPartyDeduct = Math.min(thirdPartyCount, 10);
-  if (thirdPartyCount > 0) {
-    rows.push({
-      label:     `${thirdPartyCount} third-party host${thirdPartyCount !== 1 ? 's' : ''} contacted`,
-      note:      thirdPartyCount > 10 ? '(−1 each, capped at −10)' : '(−1 each)',
-      deduction: thirdPartyDeduct,
-    });
-  }
+  const thirdCount = (record.thirdPartyHosts || []).length;
+  const thirdDed   = Math.min(thirdCount, 10);
+  rows.push({
+    label: `Third-party hosts (${thirdCount}, max 10)`,
+    value: -thirdDed,
+  });
 
   return rows;
 }
 
-// -------------------------------------------------------------------------
-// Renderers
-// -------------------------------------------------------------------------
 
 function renderHeader(record) {
-  const score = record.privacyScore ?? 100;
-  const sc    = scoreClass(score);
-
-  document.getElementById('detailDomain').textContent = record.domain;
+  const sc = record.privacyScore ?? 100;
+  document.getElementById('detailsDomain').textContent = record.domain;
   document.title = `TraceShield – ${record.domain}`;
-
-  const badgeEl = document.getElementById('detailScore');
-  badgeEl.textContent = `${score}/100`;
-  badgeEl.className   = `score-badge ${sc}`;
+  const badge = document.getElementById('detailsScore');
+  badge.textContent = `${sc}/100`;
+  badge.className   = `score-badge ${scoreClass(sc)}`;
 }
 
 function renderVisitSummary(record) {
-  const el = document.getElementById('visitMeta');
-  el.innerHTML = `
-    <div class="meta-row"><span class="meta-key">First seen</span><span class="meta-val">${esc(formatTime(record.firstSeen))}</span></div>
-    <div class="meta-row"><span class="meta-key">Last visit</span><span class="meta-val">${esc(formatTime(record.lastVisit))}</span></div>
-    <div class="meta-row"><span class="meta-key">Total visits</span><span class="meta-val">${record.visits ?? 0}</span></div>
-    <div class="meta-row"><span class="meta-key">Last URL</span><span class="meta-val meta-url" title="${esc(record.pageUrl || '')}">${esc(record.pageUrl || '–')}</span></div>
-  `;
+  document.getElementById('firstSeen').textContent   = formatTime(record.firstSeen);
+  document.getElementById('lastVisit').textContent   = formatTime(record.lastVisit);
+  document.getElementById('totalVisits').textContent = record.visits ?? 1;
+  document.getElementById('lastUrl').textContent     = record.pageUrl || '—';
+}
+
+function renderCookies(record) {
+  if (!record.cookieData) return;
+  document.getElementById('cookieSection').style.display = '';
+  document.getElementById('cookieTotal').textContent    = record.cookieData.total;
+  document.getElementById('cookieSession').textContent  = record.cookieData.session;
+  document.getElementById('cookiePersist').textContent  = record.cookieData.persistent;
+  document.getElementById('cookieTracking').textContent = record.cookieData.tracking;
 }
 
 function renderScoreBreakdown(record) {
-  const el         = document.getElementById('scoreBreakdown');
+  const sc = record.privacyScore ?? 100;
+  const numEl = document.getElementById('scoreNumber');
+  numEl.textContent = sc;
+  numEl.className   = `score-number ${scoreClass(sc) === 'score-good' ? 'risk-low' : scoreClass(sc) === 'score-medium' ? 'risk-medium' : 'risk-high'}`;
+
   const deductions = buildDeductions(record);
-  const score      = record.privacyScore ?? 100;
+  const list = document.getElementById('deductionList');
 
-  if (deductions.length === 0) {
-    el.innerHTML = `
-      <div class="score-clean">
-        <span class="clean-badge">✓ No privacy risks detected – perfect score</span>
-      </div>`;
-    return;
-  }
-
-  const rows = deductions.map(({ label, note, deduction }) => `
+  list.innerHTML = `
     <div class="deduction-row">
-      <div class="deduction-left">
-        <span class="deduction-label">${esc(label)}</span>
-        ${note ? `<span class="deduction-note">${esc(note)}</span>` : ''}
-      </div>
-      <span class="deduction-value">−${deduction}</span>
-    </div>
-  `).join('');
-
-  el.innerHTML = `
-    <div class="deduction-row deduction-start">
       <span class="deduction-label">Starting score</span>
-      <span class="deduction-value deduction-start-val">100</span>
-    </div>
-    <div class="deduction-divider"></div>
-    ${rows}
-    <div class="deduction-divider"></div>
-    <div class="deduction-row deduction-total">
-      <span class="deduction-label">Final score</span>
-      <span class="score-badge ${scoreClass(score)}">${score}/100</span>
+      <span class="deduction-value" style="color: var(--accent);">100</span>
     </div>
   `;
+
+  for (const row of deductions) {
+    const isZero = row.value === 0;
+    list.innerHTML += `
+      <div class="deduction-row">
+        <span class="deduction-label">${esc(row.label)}</span>
+        <span class="deduction-value ${isZero ? 'deduction-zero' : 'deduction-neg'}">${isZero ? '0' : esc(row.value)}</span>
+      </div>`;
+  }
+
+  list.innerHTML += `
+    <div class="deduction-row" style="border-color: var(--accent-dim);">
+      <span class="deduction-label" style="font-weight:600; color: var(--text);">Final Score</span>
+      <span class="deduction-value ${scoreClass(sc)}" style="font-size:14px;">${esc(sc)}</span>
+    </div>`;
 }
 
 function renderSharedData(record) {
-  const list = record.sharedData || [];
-  const el   = document.getElementById('sharedDataList');
+  const container = document.getElementById('sharedDataList');
+  const data = record.sharedData || [];
+  if (!data.length) { container.innerHTML = '<span class="empty-state">None detected.</span>'; return; }
 
-  if (list.length === 0) {
-    el.innerHTML = '<p class="empty-state">No personal data detected.</p>';
-    return;
-  }
-
-  el.innerHTML = list.map((dt) => {
-    let riskClass = '', riskLabel = '';
-    if (HIGH_RISK_DATA.has(dt))      { riskClass = 'risk-high'; riskLabel = 'High risk'; }
-    else if (MED_RISK_DATA.has(dt))  { riskClass = 'risk-med';  riskLabel = 'Medium risk'; }
-
+  container.innerHTML = data.map(dt => {
+    const lvl   = riskLevel(dt);
+    const label = DATA_LABELS[dt] || dt;
     return `
-      <div class="detail-item-row">
-        <span class="detail-item-name">${esc(friendlyDataType(dt))}</span>
-        ${riskLabel ? `<span class="risk-tag ${riskClass}">${esc(riskLabel)}</span>` : ''}
+      <div class="data-row">
+        <span>${esc(label)}</span>
+        <span class="risk-tag ${lvl}">${lvl}</span>
       </div>`;
   }).join('');
 }
 
 function renderTrackers(record) {
-  const list = record.trackers || [];
-  const el   = document.getElementById('trackerList');
-
-  if (list.length === 0) {
-    el.innerHTML = '<p class="empty-state">No trackers detected.</p>';
-    return;
-  }
-
-  el.innerHTML = `<div class="detail-chip-wrap">${
-    list.map(t => `<span class="detail-chip">${esc(t)}</span>`).join('')
-  }</div>`;
-}
-
-function renderThirdPartyHosts(record) {
-  const list = record.thirdPartyHosts || [];
-  const el   = document.getElementById('thirdPartyList');
-
-  if (list.length === 0) {
-    el.innerHTML = '<p class="empty-state">No third-party XHR/fetch requests detected.</p>';
-    return;
-  }
-
-  el.innerHTML = `
-    <p class="third-party-caption">${list.length} unique domain${list.length !== 1 ? 's' : ''} contacted via XHR/fetch</p>
-    <div class="detail-chip-wrap">${
-      list.map(h => `<span class="detail-chip">${esc(h)}</span>`).join('')
-    }</div>
-  `;
+  const container = document.getElementById('trackerList');
+  const trackers = record.trackers || [];
+  if (!trackers.length) { container.innerHTML = '<span class="empty-state">None detected.</span>'; return; }
+  container.innerHTML = trackers.map(t => `<span class="chip">${esc(t)}</span>`).join('');
 }
 
 function renderPermissions(record) {
-  const list = record.permissions || [];
-  const el   = document.getElementById('permissionList');
+  const container = document.getElementById('permissionList');
+  const perms = record.permissions || [];
+  if (!perms.length) { container.innerHTML = '<span class="empty-state">None detected.</span>'; return; }
 
-  if (list.length === 0) {
-    el.innerHTML = '<p class="empty-state">No permissions requested.</p>';
-    return;
-  }
-
-  el.innerHTML = list.map((perm) => {
-    let riskClass = '', riskLabel = '';
-    if (HIGH_RISK_PERMS.has(perm))      { riskClass = 'risk-high'; riskLabel = 'High risk'; }
-    else if (MED_RISK_PERMS.has(perm))  { riskClass = 'risk-med';  riskLabel = 'Medium risk'; }
-
+  container.innerHTML = perms.map(p => {
+    const label = PERM_LABELS[p] || p;
     return `
-      <div class="detail-item-row">
-        <span class="detail-item-name">${esc(perm)}</span>
-        ${riskLabel ? `<span class="risk-tag ${riskClass}">${esc(riskLabel)}</span>` : ''}
+      <div class="data-row">
+        <span>${esc(label)}</span>
+        <span class="risk-tag high">Requested</span>
       </div>`;
   }).join('');
 }
 
-function renderCookies(record) {
-  const el   = document.getElementById('cookieList');
-  const data = record.cookieData;
-
-  if (!data) {
-    el.innerHTML = '<p class="empty-state">Cookie data not yet collected — revisit the site to scan.</p>';
-    return;
-  }
-
-  const { total, session, persistent, tracking } = data;
-
-  el.innerHTML = `
-    <div class="detail-meta-grid">
-      <div class="meta-row">
-        <span class="meta-key">Total cookies</span>
-        <span class="meta-val">${total}</span>
-      </div>
-      <div class="meta-row">
-        <span class="meta-key">Session cookies</span>
-        <span class="meta-val">${session}</span>
-      </div>
-      <div class="meta-row">
-        <span class="meta-key">Persistent cookies</span>
-        <span class="meta-val">${persistent}</span>
-      </div>
-      <div class="meta-row">
-        <span class="meta-key">Tracking cookies</span>
-        <span class="meta-val ${tracking > 0 ? 'cookie-count-warn' : ''}">${tracking}</span>
-      </div>
-    </div>
-  `;
+function renderThirdParty(record) {
+  const container = document.getElementById('thirdPartyList');
+  const hosts = record.thirdPartyHosts || [];
+  if (!hosts.length) { container.innerHTML = '<span class="empty-state">None detected.</span>'; return; }
+  container.innerHTML = hosts.map(h => `<span class="chip chip-third-party">${esc(h)}</span>`).join('');
 }
 
-// -------------------------------------------------------------------------
-// Entry point
-// -------------------------------------------------------------------------
-
-document.getElementById('backBtn').addEventListener('click', () => {
-  window.location.href = 'popup.html';
-});
 
 const params = new URLSearchParams(window.location.search);
 const domain = params.get('domain');
 
+document.getElementById('btnBack').addEventListener('click', () => {
+  window.location.href = 'popup.html';
+});
+
 if (!domain) {
-  document.getElementById('detailDomain').textContent = 'Unknown domain';
+  document.getElementById('detailsDomain').textContent = 'Unknown domain';
 } else {
   chrome.storage.local.get(`domain_${domain}`, (result) => {
     const record = result[`domain_${domain}`];
     if (!record) {
-      document.getElementById('detailDomain').textContent = esc(domain);
-      document.getElementById('visitMeta').innerHTML =
-        '<p class="empty-state">No data recorded for this site yet.</p>';
+      document.getElementById('detailsDomain').textContent = domain;
       return;
     }
-
     renderHeader(record);
     renderVisitSummary(record);
+    renderCookies(record);
     renderScoreBreakdown(record);
     renderSharedData(record);
     renderTrackers(record);
-    renderThirdPartyHosts(record);
     renderPermissions(record);
-    renderCookies(record);
+    renderThirdParty(record);
   });
 }

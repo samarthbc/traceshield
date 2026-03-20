@@ -3,62 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TraceShield – Site Detail</title>
+  <title>TraceShield – Site Details</title>
   <link rel="stylesheet" href="popup.css" />
+  <style>
+    body { min-width: 380px; }
+    .details-body { padding-bottom: 32px; }
+  </style>
 </head>
-<body>
-  <div class="container">
+<body class="popup-body">
 
-    <!-- ── Header ── -->
-    <header class="header">
-      <button id="backBtn" class="btn-back" title="Back to dashboard">&#8592; Back</button>
-      <span id="detailDomain" class="detail-domain-name">–</span>
-      <span id="detailScore" class="score-badge">–</span>
-    </header>
+  <div class="details-header">
+    <button class="btn-back" id="btnBack">← Back</button>
+    <span class="details-domain" id="detailsDomain">Loading…</span>
+    <span class="score-badge" id="detailsScore">—</span>
+  </div>
 
-    <!-- ── Visit Summary ── -->
-    <section class="section" id="visitSummarySection">
-      <h2 class="section-title">Visit Summary</h2>
-      <div class="detail-meta-grid" id="visitMeta"></div>
-    </section>
+  <div class="details-body">
 
-    <!-- ── Privacy Score Breakdown ── -->
-    <section class="section" id="scoreSection">
-      <h2 class="section-title">Privacy Score Breakdown</h2>
-      <div id="scoreBreakdown"></div>
-    </section>
+    <div class="section">
+      <div class="section-title">Visit Summary</div>
+      <div class="detail-grid" id="visitSummary">
+        <div class="detail-item">
+          <div class="detail-label">First Seen</div>
+          <div class="detail-value" id="firstSeen">—</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Last Visit</div>
+          <div class="detail-value" id="lastVisit">—</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Total Visits</div>
+          <div class="detail-value" id="totalVisits">—</div>
+        </div>
+        <div class="detail-item" style="grid-column: span 1;">
+          <div class="detail-label">Last URL</div>
+          <div class="detail-value" id="lastUrl" style="font-size:10px;">—</div>
+        </div>
+      </div>
+    </div>
 
-    <!-- ── Shared Data Types ── -->
-    <section class="section" id="sharedDataSection">
-      <h2 class="section-title">Shared Data</h2>
-      <div id="sharedDataList"></div>
-    </section>
+    <div class="section" id="cookieSection" style="display:none;">
+      <div class="section-title">Cookie Snapshot</div>
+      <div class="cookie-grid">
+        <div class="cookie-cell">
+          <div class="cookie-num" id="cookieTotal">0</div>
+          <div class="cookie-lbl">Total</div>
+        </div>
+        <div class="cookie-cell">
+          <div class="cookie-num" id="cookieSession">0</div>
+          <div class="cookie-lbl">Session</div>
+        </div>
+        <div class="cookie-cell">
+          <div class="cookie-num" id="cookiePersist">0</div>
+          <div class="cookie-lbl">Persistent</div>
+        </div>
+        <div class="cookie-cell">
+          <div class="cookie-num" id="cookieTracking" style="color: var(--poor-fg);">0</div>
+          <div class="cookie-lbl">Tracking</div>
+        </div>
+      </div>
+    </div>
 
-    <!-- ── Trackers ── -->
-    <section class="section" id="trackersSection">
-      <h2 class="section-title">Trackers Detected</h2>
-      <div id="trackerList"></div>
-    </section>
+    <div class="section">
+      <div class="section-title">Privacy Score Breakdown</div>
+      <div class="score-display">
+        <div class="score-number" id="scoreNumber">100</div>
+        <div style="font-size:11px; color: var(--text-muted);">out of 100</div>
+      </div>
+      <div class="deduction-list" id="deductionList"></div>
+    </div>
 
-    <!-- ── Third-Party Requests ── -->
-    <section class="section" id="thirdPartySection">
-      <h2 class="section-title">Third-Party Requests</h2>
-      <div id="thirdPartyList"></div>
-    </section>
+    <div class="section">
+      <div class="section-title">Shared Data Detected</div>
+      <div id="sharedDataList"><span class="empty-state">None detected.</span></div>
+    </div>
 
-    <!-- ── Permissions ── -->
-    <section class="section" id="permissionsSection">
-      <h2 class="section-title">Permissions Requested</h2>
-      <div id="permissionList"></div>
-    </section>
+    <div class="section">
+      <div class="section-title">Trackers Detected</div>
+      <div class="chip-list" id="trackerList"><span class="empty-state">None detected.</span></div>
+    </div>
 
-    <!-- ── Cookies ── -->
-    <section class="section" id="cookiesSection">
-      <h2 class="section-title">Cookies</h2>
-      <div id="cookieList"></div>
-    </section>
+    <div class="section">
+      <div class="section-title">Permissions Requested</div>
+      <div id="permissionList"><span class="empty-state">None detected.</span></div>
+    </div>
 
-  </div><!-- /container -->
+    <div class="section">
+      <div class="section-title">Third-Party Hosts (XHR/Fetch)</div>
+      <div class="chip-list" id="thirdPartyList"><span class="empty-state">None detected.</span></div>
+    </div>
+
+  </div>
+
   <script src="details.js"></script>
 </body>
 </html>

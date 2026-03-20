@@ -1,357 +1,268 @@
-// TraceShield Background Service Worker
-// Aggregates events from content scripts, persists data, and serves the popup.
-
 'use strict';
 
-// -------------------------------------------------------------------------
-// Storage helpers
-// -------------------------------------------------------------------------
 
-function storageGet(keys) {
-  return new Promise((resolve) => chrome.storage.local.get(keys, resolve));
+const HIGH_RISK_DATA   = new Set(['password', 'creditCard', 'ssn']);
+const MEDIUM_RISK_DATA = new Set(['email', 'phone', 'address', 'name', 'dateOfBirth']);
+
+const TRACKING_COOKIE_PATTERNS = [
+  /^_ga/, /^_gid/, /^_fbp/, /^_fbc/, /^__utm/, /^_hjid/, /^_hjSession/,
+  /^mxp_/, /^amp_/, /^ajs_/, /^intercom/, /^hubspotutk/, /^OptanonConsent/,
+  /^_pinterest/, /^_tt_/, /^criteo/, /^DoubleClick/i,
+];
+
+function calcPrivacyScore(record) {
+  let score = 100;
+  score -= Math.min((record.trackers || []).length * 5, 30);
+  for (const dt of (record.sharedData || [])) {
+    if (HIGH_RISK_DATA.has(dt))        score -= 15;
+    else if (MEDIUM_RISK_DATA.has(dt)) score -= 5;
+  }
+  score -= Math.min((record.permissions || []).length * 10, 20);
+  if (record.cookieData) score -= Math.min(record.cookieData.tracking * 3, 15);
+  score -= Math.min((record.thirdPartyHosts || []).length, 10);
+  return Math.max(0, Math.min(100, score));
 }
 
-function storageSet(items) {
-  return new Promise((resolve) => chrome.storage.local.set(items, resolve));
+
+function categorizeCookies(cookies) {
+  let session = 0, persistent = 0, tracking = 0;
+  for (const c of cookies) {
+    if (!c.expirationDate) session++; else persistent++;
+    if (TRACKING_COOKIE_PATTERNS.some(re => re.test(c.name))) tracking++;
+  }
+  return { total: cookies.length, session, persistent, tracking };
 }
 
-// -------------------------------------------------------------------------
-// Domain record helpers
-// -------------------------------------------------------------------------
 
-const DOMAIN_PREFIX = 'domain_';
-
-/**
- * Extracts an approximate registered domain (last two labels) from a hostname.
- * Good enough for same-site detection; does not handle multi-part TLDs like .co.uk.
- * Examples: "www.example.com" → "example.com", "cdn.foo.co.uk" → "co.uk" (known limitation).
- */
 function getRootDomain(hostname) {
   const parts = hostname.split('.');
   return parts.length >= 2 ? parts.slice(-2).join('.') : hostname;
 }
 
-async function getDomainRecord(domain) {
-  const key = DOMAIN_PREFIX + domain;
-  const result = await storageGet(key);
-  return result[key] || {
-    domain,
-    firstSeen:    Date.now(),
-    lastVisit:    Date.now(),
-    pageUrl:      '',
-    visits:       0,
-    sharedData:        [],   // string[] – data type names, no raw values
-    trackers:          [],   // string[] – tracker names
-    permissions:       [],   // string[] – permission names
-    thirdPartyHosts:   [],   // string[] – unique root domains called via XHR/fetch
-    privacyScore: 100,
+function domainKey(hostname) { return `domain_${hostname}`; }
+
+function emptyRecord(hostname, url) {
+  return {
+    domain: hostname, firstSeen: Date.now(), lastVisit: Date.now(),
+    pageUrl: url, visits: 1, sharedData: [], trackers: [],
+    permissions: [], privacyScore: 100, cookieData: undefined,
+    thirdPartyHosts: [],
   };
 }
 
-async function saveDomainRecord(record) {
-  await storageSet({ [DOMAIN_PREFIX + record.domain]: record });
+
+async function getRecord(hostname) {
+  const res = await chrome.storage.local.get(domainKey(hostname));
+  return res[domainKey(hostname)] || null;
 }
 
-// -------------------------------------------------------------------------
-// Cookie categorisation
-// -------------------------------------------------------------------------
-
-/**
- * Name patterns for well-known tracking cookies.
- * Only the cookie name (lowercased) is tested — no values are ever read.
- */
-const TRACKING_COOKIE_PATTERNS = [
-  /^_ga/,                    // Google Analytics
-  /^_gid$/,                  // Google Analytics
-  /^_gat/,                   // Google Analytics throttle
-  /^__utma$|^__utmb$|^__utmz$/, // Google Analytics (legacy)
-  /^_fbp$|^_fbc$/,           // Facebook Pixel
-  /^_hjid$|^_hjSession/,     // Hotjar
-  /^mp_/,                    // Mixpanel
-  /^ajs_/,                   // Segment
-  /^intercom-/,              // Intercom
-  /^hubspotutk$/,            // HubSpot
-  /^_clck$|^_clsk$/,         // Microsoft Clarity
-  /^_ttp$|^_tt_enable/,      // TikTok
-];
-
-/**
- * Classifies an array of chrome.cookies.Cookie objects.
- * Returns counts by type — never stores names or values.
- */
-function categorizeCookies(cookies) {
-  let session = 0, persistent = 0, tracking = 0;
-  for (const cookie of cookies) {
-    if (cookie.session || !cookie.expirationDate) {
-      session++;
-    } else {
-      persistent++;
-    }
-    const name = cookie.name.toLowerCase();
-    if (TRACKING_COOKIE_PATTERNS.some(p => p.test(name))) tracking++;
-  }
-  return { total: cookies.length, session, persistent, tracking };
+async function saveRecord(record) {
+  await chrome.storage.local.set({ [domainKey(record.domain)]: record });
 }
-
-// -------------------------------------------------------------------------
-// Privacy score
-// -------------------------------------------------------------------------
-
-/**
- * Returns a 0-100 score.
- * 100 = no detected exposure.
- * Deductions are applied per tracker, per sensitive data type, and per permission.
- */
-function calcPrivacyScore(record) {
-  let score = 100;
-
-  // Trackers (up to −30)
-  score -= Math.min(record.trackers.length * 5, 30);
-
-  // Shared data types
-  const HIGH_RISK_DATA = new Set(['password', 'creditCard', 'ssn']);
-  const MED_RISK_DATA  = new Set(['email', 'phone', 'address', 'name', 'dateOfBirth']);
-  for (const dt of record.sharedData) {
-    if (HIGH_RISK_DATA.has(dt)) score -= 15;
-    else if (MED_RISK_DATA.has(dt)) score -= 5;
-  }
-
-  // Permissions
-  const HIGH_RISK_PERMS = new Set(['camera', 'microphone', 'geolocation', 'location']);
-  const MED_RISK_PERMS  = new Set(['notifications', 'clipboard-read', 'clipboard-write']);
-  for (const perm of record.permissions) {
-    if (HIGH_RISK_PERMS.has(perm)) score -= 10;
-    else if (MED_RISK_PERMS.has(perm)) score -= 5;
-  }
-
-  // Tracking cookies (−3 each, max −15)
-  const trackingCookies = record.cookieData?.tracking || 0;
-  score -= Math.min(trackingCookies * 3, 15);
-
-  // Third-party XHR/fetch hosts (−1 each, max −10)
-  const thirdPartyCount = record.thirdPartyHosts?.length || 0;
-  score -= Math.min(thirdPartyCount, 10);
-
-  return Math.max(0, Math.min(100, score));
-}
-
-// -------------------------------------------------------------------------
-// Global statistics
-// -------------------------------------------------------------------------
 
 async function getGlobalStats() {
-  const result = await storageGet('globalStats');
-  return result.globalStats || {
-    totalWebsites:             0,
-    totalTrackers:             0,
-    totalDataShared:           0,
-    totalPermissionsRequested: 0,
-    dataTypeCounts:            {},
+  const res = await chrome.storage.local.get('globalStats');
+  return res.globalStats || {
+    totalWebsites: 0, totalTrackers: 0, totalDataShared: 0,
+    totalPermissionsRequested: 0, dataTypeCounts: {},
   };
 }
 
 async function saveGlobalStats(stats) {
-  await storageSet({ globalStats: stats });
+  await chrome.storage.local.set({ globalStats: stats });
 }
 
-/** Recount unique trackers across all domain records. */
-async function recountTrackers() {
-  const all = await storageGet(null);
-  const trackerSet = new Set();
+const tabHostnames = {};
+
+async function getHostnameForTab(tabId) {
+  if (tabHostnames[tabId]) return tabHostnames[tabId];
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab && tab.url) {
+      const url = new URL(tab.url);
+      if (url.protocol === 'http:' || url.protocol === 'https:') {
+        tabHostnames[tabId] = url.hostname;
+        return url.hostname;
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+const tabAlertCounts = {};
+
+async function incrementBadge(tabId) {
+  tabAlertCounts[tabId] = (tabAlertCounts[tabId] || 0) + 1;
+  try {
+    await chrome.action.setBadgeText({ text: String(tabAlertCounts[tabId]), tabId });
+    await chrome.action.setBadgeBackgroundColor({ color: '#fc8181', tabId });
+  } catch (_) {}
+}
+
+function clearBadge(tabId) {
+  tabAlertCounts[tabId] = 0;
+  try { chrome.action.setBadgeText({ text: '', tabId }); } catch (_) {}
+}
+
+
+async function handleDataDetected(hostname, dataType, tabId) {
+  let record = await getRecord(hostname);
+  if (!record) return;
+
+  if (!record.sharedData.includes(dataType)) {
+    record.sharedData.push(dataType);
+    record.privacyScore = calcPrivacyScore(record);
+    await saveRecord(record);
+
+    const stats = await getGlobalStats();
+    stats.totalDataShared++;
+    stats.dataTypeCounts[dataType] = (stats.dataTypeCounts[dataType] || 0) + 1;
+    await saveGlobalStats(stats);
+
+    if (HIGH_RISK_DATA.has(dataType) && tabId) await incrementBadge(tabId);
+  }
+}
+
+async function handleTrackerDetected(hostname, trackerName, tabId) {
+  let record = await getRecord(hostname);
+  if (!record) return;
+
+  if (!record.trackers.includes(trackerName)) {
+    record.trackers.push(trackerName);
+    record.privacyScore = calcPrivacyScore(record);
+    await saveRecord(record);
+
+    const stats = await getGlobalStats();
+    stats.totalTrackers++;
+    await saveGlobalStats(stats);
+
+    if (tabId) await incrementBadge(tabId);
+  }
+}
+
+async function handlePermissionRequested(hostname, permissionName, tabId) {
+  let record = await getRecord(hostname);
+  if (!record) return;
+
+  if (!record.permissions.includes(permissionName)) {
+    record.permissions.push(permissionName);
+    record.privacyScore = calcPrivacyScore(record);
+    await saveRecord(record);
+
+    const stats = await getGlobalStats();
+    stats.totalPermissionsRequested++;
+    await saveGlobalStats(stats);
+
+    if (tabId) await incrementBadge(tabId);
+  }
+}
+
+async function handleGetAllData(sendResponse) {
+  const all = await chrome.storage.local.get(null);
+  const domains = [];
+  let globalStats = null;
+
   for (const [key, value] of Object.entries(all)) {
-    if (key.startsWith(DOMAIN_PREFIX) && Array.isArray(value.trackers)) {
-      value.trackers.forEach((t) => trackerSet.add(t));
-    }
+    if (key.startsWith('domain_')) domains.push(value);
+    if (key === 'globalStats') globalStats = value;
   }
-  return trackerSet.size;
+
+  sendResponse({
+    domains,
+    globalStats: globalStats || {
+      totalWebsites: 0, totalTrackers: 0, totalDataShared: 0,
+      totalPermissionsRequested: 0, dataTypeCounts: {},
+    },
+  });
 }
 
-// -------------------------------------------------------------------------
-// Message handlers
-// -------------------------------------------------------------------------
 
-async function handleDataDetected(payload) {
-  const { domain, dataTypes, pageUrl, timestamp } = payload;
-  const record = await getDomainRecord(domain);
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const tabId = sender.tab ? sender.tab.id : null;
 
-  const isNew = record.visits === 0;
-  record.visits   += 1;
-  record.lastVisit = timestamp;
-  record.pageUrl   = pageUrl;
+  if (msg.type === 'GET_ALL_DATA') {
+    handleGetAllData(sendResponse);
+    return true;
+  }
 
-  let addedCount = 0;
-  for (const dt of dataTypes) {
-    if (!record.sharedData.includes(dt)) {
-      record.sharedData.push(dt);
-      addedCount++;
+  if (!tabId) return;
+
+  getHostnameForTab(tabId).then(hostname => {
+    if (!hostname) return;
+    switch (msg.type) {
+      case 'DATA_DETECTED':        handleDataDetected(hostname, msg.dataType, tabId);         break;
+      case 'TRACKERS_DETECTED':    handleTrackerDetected(hostname, msg.trackerName, tabId);   break;
+      case 'PERMISSION_REQUESTED': handlePermissionRequested(hostname, msg.permissionName, tabId); break;
     }
-  }
-
-  record.privacyScore = calcPrivacyScore(record);
-  await saveDomainRecord(record);
-
-  const stats = await getGlobalStats();
-  if (isNew) stats.totalWebsites += 1;
-  if (addedCount > 0) {
-    stats.totalDataShared += addedCount;
-    for (const dt of dataTypes) {
-      stats.dataTypeCounts[dt] = (stats.dataTypeCounts[dt] || 0) + 1;
-    }
-  }
-  await saveGlobalStats(stats);
-}
-
-async function handleTrackersDetected(payload) {
-  const { domain, trackers, pageUrl, timestamp } = payload;
-  const record = await getDomainRecord(domain);
-
-  record.lastVisit = timestamp;
-  record.pageUrl   = pageUrl;
-
-  let changed = false;
-  for (const tracker of trackers) {
-    if (!record.trackers.includes(tracker)) {
-      record.trackers.push(tracker);
-      changed = true;
-    }
-  }
-
-  record.privacyScore = calcPrivacyScore(record);
-  await saveDomainRecord(record);
-
-  if (changed) {
-    const stats = await getGlobalStats();
-    stats.totalTrackers = await recountTrackers();
-    await saveGlobalStats(stats);
-  }
-}
-
-async function handlePermissionRequested(payload) {
-  const { domain, permission, pageUrl, timestamp } = payload;
-  const record = await getDomainRecord(domain);
-
-  record.lastVisit = timestamp;
-  record.pageUrl   = pageUrl;
-
-  if (!record.permissions.includes(permission)) {
-    record.permissions.push(permission);
-
-    const stats = await getGlobalStats();
-    stats.totalPermissionsRequested += 1;
-    await saveGlobalStats(stats);
-  }
-
-  record.privacyScore = calcPrivacyScore(record);
-  await saveDomainRecord(record);
-}
-
-// -------------------------------------------------------------------------
-// Runtime message listener
-// -------------------------------------------------------------------------
-
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  const { type, payload } = message;
-
-  switch (type) {
-    case 'DATA_DETECTED':
-      handleDataDetected(payload).catch(console.error);
-      break;
-
-    case 'TRACKERS_DETECTED':
-      handleTrackersDetected(payload).catch(console.error);
-      break;
-
-    case 'PERMISSION_REQUESTED':
-      handlePermissionRequested(payload).catch(console.error);
-      break;
-
-    case 'GET_ALL_DATA':
-      // Popup requests all stored data for rendering the dashboard.
-      chrome.storage.local.get(null, (data) => sendResponse(data));
-      return true; // Keep message channel open for async response.
-
-    default:
-      break;
-  }
+  });
 });
 
-// -------------------------------------------------------------------------
-// webNavigation: record first visit to a domain
-// -------------------------------------------------------------------------
 
 chrome.webNavigation.onCompleted.addListener(async (details) => {
-  // Only care about top-level frame navigations on http/https pages.
   if (details.frameId !== 0) return;
-  if (!details.url.startsWith('http://') && !details.url.startsWith('https://')) return;
+  let url;
+  try { url = new URL(details.url); } catch (_) { return; }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  let hostname;
-  try {
-    hostname = new URL(details.url).hostname;
-  } catch {
-    return;
-  }
-  if (!hostname) return;
+  const hostname = url.hostname;
+  tabHostnames[details.tabId] = hostname;
 
-  const record = await getDomainRecord(hostname);
+  clearBadge(details.tabId);
 
-  const isNew = record.visits === 0;
-  if (isNew) {
-    record.visits    = 1;
+  let record = await getRecord(hostname);
+  const isNew = !record;
+
+  if (!record) {
+    record = emptyRecord(hostname, details.url);
+  } else {
     record.lastVisit = Date.now();
     record.pageUrl   = details.url;
+    record.visits++;
   }
 
-  // Scan cookies for this domain on every navigation (snapshot, names only — no values).
-  const cookies = await new Promise((resolve) =>
-    chrome.cookies.getAll({ domain: hostname }, resolve)
-  );
-  record.cookieData = categorizeCookies(cookies);
+  try {
+    const cookies = await chrome.cookies.getAll({ domain: hostname });
+    record.cookieData = categorizeCookies(cookies);
+  } catch (_) {}
 
   record.privacyScore = calcPrivacyScore(record);
-  await saveDomainRecord(record);
+  await saveRecord(record);
 
   if (isNew) {
     const stats = await getGlobalStats();
-    stats.totalWebsites += 1;
+    stats.totalWebsites++;
     await saveGlobalStats(stats);
   }
 });
 
-// -------------------------------------------------------------------------
-// webRequest: detect third-party XHR/fetch calls
-// -------------------------------------------------------------------------
-
-const THIRD_PARTY_CAP = 30; // max unique third-party hosts stored per domain
 
 chrome.webRequest.onBeforeRequest.addListener(
   async (details) => {
-    // Only process requests made by a web page (not by the browser/extension itself).
     if (!details.initiator) return;
-    if (!details.url.startsWith('http://') && !details.url.startsWith('https://')) return;
-
     let initiatorHost, requestHost;
     try {
       initiatorHost = new URL(details.initiator).hostname;
       requestHost   = new URL(details.url).hostname;
-    } catch {
-      return;
+    } catch (_) { return; }
+
+    const initiatorRoot = getRootDomain(initiatorHost);
+    const requestRoot   = getRootDomain(requestHost);
+    if (initiatorRoot === requestRoot) return;
+
+    const record = await getRecord(initiatorHost);
+    if (!record) return;
+
+    if (!record.thirdPartyHosts.includes(requestRoot) && record.thirdPartyHosts.length < 30) {
+      record.thirdPartyHosts.push(requestRoot);
+      record.privacyScore = calcPrivacyScore(record);
+      await saveRecord(record);
     }
-    if (!initiatorHost || !requestHost) return;
-
-    // Skip if same registered domain (e.g. cdn.example.com → api.example.com).
-    if (getRootDomain(initiatorHost) === getRootDomain(requestHost)) return;
-
-    const record = await getDomainRecord(initiatorHost);
-    if (!record.thirdPartyHosts) record.thirdPartyHosts = [];
-
-    // Deduplicate by root domain; cap storage at THIRD_PARTY_CAP entries.
-    const rootHost = getRootDomain(requestHost);
-    if (record.thirdPartyHosts.includes(rootHost)) return;
-    if (record.thirdPartyHosts.length >= THIRD_PARTY_CAP) return;
-
-    record.thirdPartyHosts.push(rootHost);
-    record.privacyScore = calcPrivacyScore(record);
-    await saveDomainRecord(record);
   },
-  { urls: ['http://*/*', 'https://*/*'], types: ['xmlhttprequest'] }
+  { urls: ['<all_urls>'], types: ['xmlhttprequest'] }
 );
+
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  delete tabHostnames[tabId];
+  delete tabAlertCounts[tabId];
+});

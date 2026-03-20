@@ -1,25 +1,34 @@
-// TraceShield Popup Script
-// Loads data from the background service worker and renders the dashboard.
-
 'use strict';
 
-// -------------------------------------------------------------------------
-// Helpers
-// -------------------------------------------------------------------------
+// these would rotate on every single new pop-up opening
+const TIPS = [
+  "Use a password manager — never reuse the same password across different sites.",
+  "Enable two-factor authentication (2FA) on every account that supports it.",
+  "Check for HTTPS (🔒) in the address bar before entering any personal information.",
+  "Avoid public Wi-Fi for sensitive tasks — use a VPN if you must.",
+  "Regularly audit which apps have access to your Google, Facebook, or Apple account.",
+  "Clear your cookies and browser cache weekly to reduce long-term tracking.",
+  "Be cautious of browser extensions — they can read everything on every page you visit.",
+  "Use a privacy-focused browser like Firefox or Brave to reduce fingerprinting.",
+  "Check haveibeenpwned.com periodically to see if your email has been in a data breach.",
+  "Phishing emails often mimic real companies — always verify the sender's actual email domain.",
+];
 
-const DATA_TYPE_LABELS = {
-  email:       'Email',
-  phone:       'Phone',
-  name:        'Full Name',
-  address:     'Address',
-  password:    'Password',
-  creditCard:  'Credit Card',
-  dateOfBirth: 'Date of Birth',
-  ssn:         'SSN',
-};
+(function showTip() {
+  // Use a counter stored in sessionStorage so it changes each popup open
+  let idx = parseInt(sessionStorage.getItem('ts_tip_idx') || '-1', 10);
+  idx = (idx + 1) % TIPS.length;
+  sessionStorage.setItem('ts_tip_idx', String(idx));
+  document.getElementById('tipText').textContent = TIPS[idx];
+})();
 
-function friendlyDataType(type) {
-  return DATA_TYPE_LABELS[type] || type;
+
+//helpers
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function scoreClass(score) {
@@ -28,160 +37,145 @@ function scoreClass(score) {
   return 'score-poor';
 }
 
-function formatTime(ts) {
-  if (!ts) return '–';
-  const d = new Date(ts);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
-    ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+function formatTime(ms) {
+  if (!ms) return 'Unknown';
+  const d = new Date(ms);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) +
+         ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
-function esc(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+
+function applyTheme(theme) {
+  document.body.classList.toggle('light', theme === 'light');
+  document.getElementById('btnTheme').textContent = theme === 'light' ? '🌙' : '☀️';
 }
 
-// -------------------------------------------------------------------------
-// Renderers
-// -------------------------------------------------------------------------
+chrome.storage.local.get('theme', ({ theme }) => {
+  applyTheme(theme || 'dark');
+});
+
+document.getElementById('btnTheme').addEventListener('click', () => {
+  const isLight = document.body.classList.contains('light');
+  const next = isLight ? 'dark' : 'light';
+  applyTheme(next);
+  chrome.storage.local.set({ theme: next });
+});
 
 function renderStats(stats) {
-  document.getElementById('totalSites').textContent       = stats.totalWebsites             || 0;
-  document.getElementById('totalTrackers').textContent    = stats.totalTrackers             || 0;
-  document.getElementById('totalDataShared').textContent  = stats.totalDataShared           || 0;
-  document.getElementById('totalPermissions').textContent = stats.totalPermissionsRequested || 0;
+  document.getElementById('statSites').textContent    = stats.totalWebsites || 0;
+  document.getElementById('statTrackers').textContent = stats.totalTrackers  || 0;
+  document.getElementById('statData').textContent     = stats.totalDataShared || 0;
+  document.getElementById('statPerms').textContent    = stats.totalPermissionsRequested || 0;
 }
+
+//for data type
 
 function renderDataTypes(dataTypeCounts) {
-  const container = document.getElementById('dataTypesList');
-  const entries = Object.entries(dataTypeCounts || {}).filter(([, v]) => v > 0);
-
-  if (entries.length === 0) {
-    container.innerHTML = '<p class="empty-state">No personal data detected yet.</p>';
+  const container = document.getElementById('tagCloud');
+  if (!dataTypeCounts || !Object.keys(dataTypeCounts).length) {
+    container.innerHTML = '<span class="empty-state">No data detected yet — start browsing.</span>';
     return;
   }
-
-  // Sort descending by count.
-  entries.sort((a, b) => b[1] - a[1]);
-
-  container.innerHTML = entries.map(([type, count]) => `
-    <span class="data-tag">
-      ${esc(friendlyDataType(type))}
-      <span class="data-tag-count">${count}</span>
-    </span>
-  `).join('');
+  const sorted = Object.entries(dataTypeCounts).sort((a, b) => b[1] - a[1]);
+  container.innerHTML = sorted.map(([type, count]) =>
+    `<span class="data-tag">${esc(type)} <span class="tag-count">${esc(count)}</span></span>`
+  ).join('');
 }
+
+//
 
 function renderWebsites(domains) {
-  const container  = document.getElementById('websiteList');
-  const countLabel = document.getElementById('siteCount');
-
-  if (domains.length === 0) {
-    container.innerHTML = '<p class="empty-state">Browse the web to start monitoring your footprint.</p>';
-    countLabel.textContent = '';
+  const container = document.getElementById('siteList');
+  if (!domains || !domains.length) {
+    container.innerHTML = '<span class="empty-state">No sites recorded yet.</span>';
     return;
   }
 
-  countLabel.textContent = `${domains.length} site${domains.length !== 1 ? 's' : ''}`;
+  const sorted = [...domains].sort((a, b) => (b.lastVisit || 0) - (a.lastVisit || 0));
 
-  // Sort by last visit, most recent first.
-  domains.sort((a, b) => (b.lastVisit || 0) - (a.lastVisit || 0));
+  container.innerHTML = sorted.map(d => {
+    const sc           = d.privacyScore ?? 100;
+    const cls          = scoreClass(sc);
+    const trackerCount = (d.trackers || []).length;
+    const dataCount    = (d.sharedData || []).length;
+    const permCount    = (d.permissions || []).length;
+    const thirdCount   = (d.thirdPartyHosts || []).length;
+    const visits       = d.visits || 1;
 
-  container.innerHTML = domains.map((record) => {
-    const dataCount       = record.sharedData?.length      || 0;
-    const trackerCount    = record.trackers?.length        || 0;
-    const permCount       = record.permissions?.length     || 0;
-    const cookieTrack     = record.cookieData?.tracking    || 0;
-    const thirdPartyCount = record.thirdPartyHosts?.length || 0;
-    const score           = record.privacyScore ?? 100;
-    const sc              = scoreClass(score);
-    const isClean         = dataCount === 0 && trackerCount === 0 && permCount === 0 && cookieTrack === 0 && thirdPartyCount === 0;
+    const trackerChips = (d.trackers || []).map(t =>
+      `<span class="chip">${esc(t)}</span>`
+    ).join('');
 
-    const trackerChips = trackerCount > 0
-      ? `<div class="tracker-list">${record.trackers.map(t => `<span class="tracker-chip">${esc(t)}</span>`).join('')}</div>`
+    const cookiePill = d.cookieData
+      ? `<span class="pill">🍪 ${esc(d.cookieData.total)} cookies (${esc(d.cookieData.tracking)} tracking)</span>`
       : '';
 
-    const detailPills = isClean
-      ? `<span class="clean-badge">✓ Nothing detected</span>`
-      : [
-          dataCount       > 0 ? `<span class="detail-pill"><span class="pill-icon">📋</span>${dataCount} data type${dataCount !== 1 ? 's' : ''}</span>`                           : '',
-          trackerCount    > 0 ? `<span class="detail-pill"><span class="pill-icon">📡</span>${trackerCount} tracker${trackerCount !== 1 ? 's' : ''}</span>`                     : '',
-          permCount       > 0 ? `<span class="detail-pill"><span class="pill-icon">🔐</span>${permCount} permission${permCount !== 1 ? 's' : ''}</span>`                       : '',
-          cookieTrack     > 0 ? `<span class="detail-pill"><span class="pill-icon">🍪</span>${cookieTrack} tracking cookie${cookieTrack !== 1 ? 's' : ''}</span>`             : '',
-          thirdPartyCount > 0 ? `<span class="detail-pill"><span class="pill-icon">🌐</span>${thirdPartyCount} third-party host${thirdPartyCount !== 1 ? 's' : ''}</span>` : '',
-        ].join('');
+    const thirdPill = thirdCount > 0
+      ? `<span class="pill">🌐 ${esc(thirdCount)} third-party hosts</span>`
+      : '';
 
     return `
-      <div class="site-card" data-domain="${esc(record.domain)}">
+      <div class="site-card" data-domain="${esc(d.domain)}">
         <div class="site-card-top">
-          <span class="site-domain" title="${esc(record.domain)}">${esc(record.domain)}</span>
-          <div class="card-top-right">
-            <span class="score-badge ${sc}">${score}/100</span>
-            <span class="card-arrow">›</span>
-          </div>
+          <span class="site-domain" title="${esc(d.domain)}">${esc(d.domain)}</span>
+          <span class="score-badge ${cls}">${esc(sc)}/100</span>
         </div>
-        <div class="site-details">${detailPills}</div>
-        ${trackerChips}
-        <div class="site-timestamp">Last visit: ${formatTime(record.lastVisit)}</div>
-      </div>
-    `;
+        <div class="pills">
+          ${dataCount    ? `<span class="pill">📤 ${esc(dataCount)} data type${dataCount !== 1 ? 's' : ''}</span>` : ''}
+          ${trackerCount ? `<span class="pill">🔍 ${esc(trackerCount)} tracker${trackerCount !== 1 ? 's' : ''}</span>` : ''}
+          ${permCount    ? `<span class="pill">📍 ${esc(permCount)} permission${permCount !== 1 ? 's' : ''}</span>` : ''}
+          ${cookiePill}
+          ${thirdPill}
+        </div>
+        ${trackerChips ? `<div class="chip-list">${trackerChips}</div>` : ''}
+        <div style="display:flex; justify-content:space-between; margin-top:4px;">
+          <span class="site-time">Last visit: ${esc(formatTime(d.lastVisit))}</span>
+          <span class="site-visits">👁 ${esc(visits)} visit${visits !== 1 ? 's' : ''}</span>
+        </div>
+      </div>`;
   }).join('');
-}
 
-// -------------------------------------------------------------------------
-// Dashboard loader
-// -------------------------------------------------------------------------
-
-function loadDashboard() {
-  chrome.runtime.sendMessage({ type: 'GET_ALL_DATA' }, (data) => {
-    if (chrome.runtime.lastError) {
-      console.error('TraceShield: failed to load data', chrome.runtime.lastError);
-      return;
-    }
-    if (!data) return;
-
-    const stats = data.globalStats || {
-      totalWebsites: 0,
-      totalTrackers: 0,
-      totalDataShared: 0,
-      totalPermissionsRequested: 0,
-      dataTypeCounts: {},
-    };
-
-    renderStats(stats);
-    renderDataTypes(stats.dataTypeCounts);
-
-    const domains = Object.entries(data)
-      .filter(([key]) => key.startsWith('domain_'))
-      .map(([, value]) => value);
-
-    renderWebsites(domains);
+  container.querySelectorAll('.site-card').forEach(card => {
+    card.addEventListener('click', () => {
+      window.location.href = `details.html?domain=${encodeURIComponent(card.dataset.domain)}`;
+    });
   });
 }
 
-// -------------------------------------------------------------------------
-// Clear data
-// -------------------------------------------------------------------------
+// exporting (works fine)
 
-document.getElementById('clearDataBtn').addEventListener('click', () => {
-  if (!confirm('Clear all TraceShield data? This cannot be undone.')) return;
-  chrome.storage.local.clear(() => loadDashboard());
+function exportData(domains, globalStats) {
+  const report = {
+    exportedAt: new Date().toISOString(),
+    summary: globalStats,
+    sites: domains,
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `traceshield-report-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+let _domains = [], _stats = {};
+
+chrome.runtime.sendMessage({ type: 'GET_ALL_DATA' }, (response) => {
+  if (!response) return;
+  _domains = response.domains || [];
+  _stats   = response.globalStats || {};
+  renderStats(_stats);
+  renderDataTypes(_stats.dataTypeCounts);
+  renderWebsites(_domains);
 });
 
-// -------------------------------------------------------------------------
-// Site card click – open per-site detail view
-// -------------------------------------------------------------------------
-
-document.getElementById('websiteList').addEventListener('click', (e) => {
-  const card = e.target.closest('[data-domain]');
-  if (!card) return;
-  window.location.href = `details.html?domain=${encodeURIComponent(card.dataset.domain)}`;
+document.getElementById('btnExport').addEventListener('click', () => {
+  exportData(_domains, _stats);
 });
 
-// -------------------------------------------------------------------------
-// Entry point
-// -------------------------------------------------------------------------
-
-loadDashboard();
+document.getElementById('btnClear').addEventListener('click', () => {
+  if (confirm('Clear all TraceShield data? This cannot be undone.')) {
+    chrome.storage.local.clear(() => window.location.reload());
+  }
+});

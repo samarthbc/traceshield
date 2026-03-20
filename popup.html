@@ -6,65 +6,69 @@
   <title>TraceShield</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
-<body>
-  <div class="container">
+<body class="popup-body">
 
-    <!-- ── Header ── -->
-    <header class="header">
-      <div class="logo">
-        <svg class="logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 2L3 6v6c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V6L12 2z"
-                fill="#3182ce" stroke="#63b3ed" stroke-width="0.5"/>
-          <path d="M9 12l2 2 4-4" stroke="#90cdf4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span class="logo-text">TraceShield</span>
+  <div class="header">
+    <div class="header-left">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M14 2L4 6.5V13C4 18.8 8.4 24.3 14 26C19.6 24.3 24 18.8 24 13V6.5L14 2Z"
+              fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M10 14L13 17L18 11" stroke="var(--accent)" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="header-title">TraceShield</div>
+        <div class="header-subtitle">Digital Footprint Monitor</div>
       </div>
-      <button id="clearDataBtn" class="btn-danger" title="Clear all collected data">Clear Data</button>
-    </header>
+    </div>
+    <div class="header-actions">
+      <button class="btn-theme" id="btnTheme" title="Toggle theme">🌙</button>
+      <button class="btn-export" id="btnExport">Export</button>
+      <button class="btn-clear"  id="btnClear">Clear</button>
+    </div>
+  </div>
 
-    <!-- ── Summary Stats ── -->
-    <section class="section">
-      <h2 class="section-title">Your Digital Footprint</h2>
-      <div class="stats-grid">
-        <div class="stat-card">
-          <span class="stat-value" id="totalSites">0</span>
-          <span class="stat-label">Sites Visited</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-value highlight-red" id="totalTrackers">0</span>
-          <span class="stat-label">Trackers Found</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-value highlight-yellow" id="totalDataShared">0</span>
-          <span class="stat-label">Data Types Shared</span>
-        </div>
-        <div class="stat-card">
-          <span class="stat-value highlight-orange" id="totalPermissions">0</span>
-          <span class="stat-label">Permissions Asked</span>
-        </div>
-      </div>
-    </section>
+  <div class="tip-banner" id="tipBanner">
+    <span class="tip-icon">💡</span>
+    <span class="tip-text"><span class="tip-label">TIP:</span><span id="tipText">Loading tip…</span></span>
+  </div>
 
-    <!-- ── Most Shared Data Types ── -->
-    <section class="section">
-      <h2 class="section-title">Most Shared Data</h2>
-      <div id="dataTypesList" class="tag-list">
-        <p class="empty-state">No personal data detected yet.</p>
+  <div class="section">
+    <div class="section-title">Your Digital Footprint</div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-value" id="statSites">0</div>
+        <div class="stat-label">Sites</div>
       </div>
-    </section>
+      <div class="stat-card">
+        <div class="stat-value" id="statTrackers">0</div>
+        <div class="stat-label">Trackers</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statData">0</div>
+        <div class="stat-label">Data Shared</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statPerms">0</div>
+        <div class="stat-label">Permissions</div>
+      </div>
+    </div>
+  </div>
 
-    <!-- ── Website Activity Log ── -->
-    <section class="section">
-      <div class="section-header-row">
-        <h2 class="section-title">Website Activity</h2>
-        <span id="siteCount" class="site-count"></span>
-      </div>
-      <div id="websiteList" class="website-list">
-        <p class="empty-state">Browse the web to start monitoring your footprint.</p>
-      </div>
-    </section>
+  <div class="section">
+    <div class="section-title">Data Shared</div>
+    <div class="tag-cloud" id="tagCloud">
+      <span class="empty-state">No data detected yet — start browsing.</span>
+    </div>
+  </div>
 
-  </div><!-- /container -->
+  <div class="section">
+    <div class="section-title">Website Activity</div>
+    <div class="site-list" id="siteList">
+      <span class="empty-state">No sites recorded yet.</span>
+    </div>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>
